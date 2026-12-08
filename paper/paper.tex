@@ -1,0 +1,288 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../results/}}
+
+\title{\textbf{Where Error Mitigation Stops Being Trustworthy:\\ An Exactly Verified Ladder on 100-Qubit IBM Heron Chains}}
+\author{Kavya Jain\\ \small Rishihood University\\ \small\url{https://github.com/Kavya-Jain-coder/trusted-mitigation}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Error-mitigated expectation values on today's processors are usually checked against approximate
+classical methods, so it is hard to tell how much bias remains after each mitigation step. We run
+a kicked transverse-field Ising chain of 100 qubits (up to 990 CZ gates) on two IBM Heron
+processors and compare every result with exact values, which a light-cone argument makes
+computable for any field angle at the depths we use. We climb the standard Qiskit Runtime ladder
+(raw; Pauli twirling with TREX readout mitigation; dynamical decoupling; zero-noise extrapolation
+by gate folding or by probabilistic error amplification, PEA). Three findings replicate on both
+devices. (i) Twirling makes the raw bias \emph{larger}, by $1.6$--$5.2\times$ at $\theta_h=0.5$ and depths 3--10:
+without it the qubits sit near $|0\rangle$, where the CZ error barely acts, while after twirling
+the decay matches, to within 6\% and 17\%, the decay predicted from the reported CZ error rates
+alone. (ii) Zero-noise extrapolation removes $79$--$89\%$ of the twirled bias when the observable
+stays single-qubit ($\theta_h=0$) but only $35$--$59\%$ when it spreads ($\theta_h>0$), leaving
+relative biases of 9--25\% at depth 10. An exact simulation with calibrated Pauli noise and
+ideal amplification leaves at most $0.0036$, so the residual is not intrinsic to extrapolation.
+(iii) Measured against exact values, both amplifiers under-amplify: about half of the noise
+acting on the spreading observables is not amplified, against a fifth to a quarter at $\theta_h=0$.
+Run-to-run variation is $1.4$--$2.2\times$ the reported shot-noise error, and beyond one Trotter
+step no mitigated estimate at $\theta_h>0$ lies within twice its error bar.
+\end{abstract}
+
+\section{Introduction}
+Error mitigation~\cite{temme2017,li2017} is how current processors produce expectation values
+beyond the reach of brute-force simulation. IBM's utility experiment~\cite{kim2023} used
+zero-noise extrapolation (ZNE) with probabilistic error amplification (PEA) on 127 qubits, and
+classical follow-ups simulated the same circuits with tensor networks and Pauli
+propagation~\cite{tindall2024,begusic2024}, one of which reported ``inaccuracies in the
+experimental extrapolations''~\cite{begusic2024}. Recent 100-qubit Heron studies benchmark new
+estimators against heuristic tensor-network references: QESEM~\cite{qesem2025} on 103 qubits of
+\texttt{ibm\_marrakesh}, and GUESS~\cite{guess2026} on a 100-qubit chain, compared with raw data
+and ZNE on top of a shared twirling, TREX and dynamical-decoupling (DD) baseline.
+
+What these studies do not isolate is the contribution of each rung of the standard ladder, and
+\emph{why} the final rung leaves the bias it does. We answer both with exact references. The
+contributions are:
+\begin{enumerate}
+\item a five-rung ladder on the same 100-qubit chain, each rung against exact values for three
+field angles and seven depths, replicated on a second processor;
+\item a quantitative explanation of why twirling increases the raw bias, from calibration data
+alone;
+\item a direct measurement of the \emph{effective} noise amplification of gate folding and PEA,
+which shows that the residual ZNE bias comes from noise the amplifiers do not scale, not from
+the shape of the decay curve;
+\item a run-to-run error estimate from repeated configurations, and the QPU cost of every rung.
+\end{enumerate}
+
+\section{Model and exact references}
+\label{sec:model}
+On an open chain of $n=100$ qubits prepared in $|0\rangle^{\otimes n}$, one Trotter step applies
+$R_X(\theta_h)$ to every qubit, then $R_{ZZ}(\theta_J)$ on the even bonds and on the odd bonds,
+with $\theta_J=-\pi/2$ as in Ref.~\cite{kim2023}. Each $R_{ZZ}(-\pi/2)$ equals one CZ followed by
+$S^\dagger\otimes S^\dagger$, which we write explicitly: the default transpiler synthesizes two CZs
+per $R_{ZZ}$, which would double the two-qubit noise. A step contains 99 CZs in two layers; depth
+$t$ has $99t$ CZs. We measure $\langle Z_i\rangle$ on every site.
+
+\paragraph{Exact light cone.} In the Heisenberg picture $Z_i$ commutes with the final $R_{ZZ}$
+layers. Because $R_{ZZ}(-\pi/2)$ is Clifford, it maps $X_a \mapsto \pm Y_a Z_b$, and the new $Z_b$
+commutes with all later two-qubit gates. Support therefore grows by at most one site per side per
+step, and $\langle Z_i\rangle$ after $t$ steps depends only on sites within distance $t$. Two
+statevector simulations of $2t+2$ sites, one at each end of the chain, then give exact values for
+every site and any $\theta_h$; bulk sites copy the value of their sublattice. We verify this
+against full statevectors of chains of up to 22 sites (agreement $<10^{-13}$). At $t=10$ the
+reference takes 9\,s on a laptop. This needs no bond-dimension or truncation choices, unlike
+the tensor-network references above, but it is limited to the depths where $2t+2$ sites fit in a
+statevector.
+
+\paragraph{Field angles.} $\theta_h=0$ is a control: the ideal answer is $\langle Z_i\rangle=1$ at
+every depth while the circuit keeps all of its CZs, and $Z_i$ stays a single-qubit operator.
+$\theta_h=0.5$ and $0.8$ are far from Clifford; the bulk magnetization decays from $0.88$ to
+$0.74$ and from $0.70$ to $0.29$ over 10 steps, and $Z_i$ spreads over up to $2t+1$ sites. (The
+Clifford point $\theta_h=\pi/2$ gives $\langle Z_i\rangle=0$ exactly and cannot reveal a
+multiplicative bias, so we do not use it.)
+
+\section{Experiment}
+We select the lowest-error 100-qubit path on each device from its calibration at submission
+time (score $\sum-\log(1-e)$ over CZ and readout errors, randomized depth-first search). On
+\texttt{ibm\_kingston} the chain has median CZ error $0.18\%$ and worst readout error $8.7\%$; on
+\texttt{ibm\_fez}, $0.23\%$ and $12\%$. The circuits are parametrized in $\theta_h$, so one
+Estimator job per rung contains seven PUBs (depths 1, 2, 3, 4, 6, 8, 10), each binding three angles
+and 100 observables. The rungs, all run on 8 December 2026 with 4096 shots per circuit (32 twirl
+randomizations of 128 shots when twirling), are:
+\begin{itemize}
+\item \textbf{L0} raw: no twirling, readout mitigation or DD;
+\item \textbf{L1} Pauli twirling of gates and measurements with TREX~\cite{vandenberg2022trex,wallman2016};
+\item \textbf{L2} L1 plus XY4 dynamical decoupling~\cite{viola1998};
+\item \textbf{L3} L2 plus ZNE by digital gate folding~\cite{giurgica2020}, noise factors 1, 3, 5, with
+exponential and linear extrapolation;
+\item \textbf{L4} L2 plus ZNE by PEA~\cite{kim2023}, factors 1, 1.5, 3, using sparse
+Pauli--Lindblad models~\cite{vandenberg2023} of the two CZ layers learned in a separate job
+(16 randomizations, pair depths up to 16). Run at depths 2, 4, 6 and 10.
+\end{itemize}
+Kingston ran all five rungs; Fez, chosen afterwards as a replication, ran L0, L2 and L3.
+QPU time is in Table~\ref{tab:cost}.
+
+\paragraph{Error bars.} Runtime returns a shot-noise standard error per site, which we propagate
+to the chain average. The noise-factor-1 data of each ZNE job is an independent repeat of the L2
+configuration, which gives three repeats on Kingston and two on Fez. Their root-mean-square spread
+in the chain-averaged bias, $0.0024$ and $0.0019$, is $2.2\times$ and $1.4\times$ the median shot
+noise. We add it in quadrature to every error bar below. Runtime's exponential fit failed on 2 of
+the 6300 site values on Fez, at $\theta_h=0.8$, where the amplified signal crosses zero (returned
+value non-finite, or $3.3\pm1800$); these two values are dropped and reported.
+
+\section{Results}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\linewidth]{fig_ladder.png}
+\caption{Bias of the chain-averaged $\langle Z\rangle$ against exact values for each rung
+(L1 coincides with L2 and is omitted). Error bars: $2\sigma$, shot noise and run-to-run spread
+combined.}
+\label{fig:ladder}
+\end{figure}
+
+\begin{table}[!htb]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{3}{c}{\texttt{ibm\_kingston}} & \multicolumn{3}{c}{\texttt{ibm\_fez}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+$\theta_h$ & 0 & 0.5 & 0.8 & 0 & 0.5 & 0.8\\
+exact $\langle Z\rangle$ & 1.000 & 0.739 & 0.286 & 1.000 & 0.739 & 0.286\\
+\midrule
+L0 raw & $-3.3\%$ & $-5.0\%$ & $+3.3\%$ & $-4.8\%$ & $-6.1\%$ & $+5.1\%$\\
+L2 twirl + TREX + DD & $-6.3\%$ & $-20.6\%$ & $-28.3\%$ & $-11.1\%$ & $-31.7\%$ & $-43.5\%$\\
+L3 ZNE folding, exponential & $-0.9\%$ & $-8.9\%$ & $-18.2\%$ & $-1.4\%$ & $-18.2\%$ & $-24.9\%$\\
+L3 ZNE folding, linear & $-1.8\%$ & $-12.5\%$ & $-23.9\%$ & $-4.2\%$ & $-24.0\%$ & $-35.7\%$\\
+L4 ZNE PEA, exponential & $-0.5\%$ & $-11.6\%$ & $-12.9\%$ & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\caption{Relative bias of the chain-averaged $\langle Z\rangle$ at depth 10 (990 CZ).}
+\label{tab:depth10}
+\end{table}
+
+\subsection{The ladder}
+Figure~\ref{fig:ladder} and Table~\ref{tab:depth10} summarize the ladder. The raw data (L0) look
+best at $\theta_h>0$, but for a reason that cannot be relied on: at $\theta_h=0.8$ the raw bias
+changes sign between 6 and 8 steps, so its small magnitude at depth 8 reflects competing errors
+cancelling. Twirling with TREX (L1) removes the readout offset ($-0.03$ to $-0.05$, nearly constant in depth), but
+the bias then grows by about $-0.006$ (Kingston) and $-0.010$ (Fez) per step. Dynamical
+decoupling (L2) changes the chain average by at most $0.005$, about twice the run-to-run spread, so
+its effect is not resolved here. ZNE removes
+$79$--$89\%$ of the L2 bias at $\theta_h=0$ but only $35$--$59\%$ at $\theta_h>0$. Exponential
+extrapolation beats linear everywhere. Neither amplifier is consistently better at $\theta_h>0$: PEA is
+closer to the exact value at 6 steps (both angles), at 4 steps for $\theta_h=0.5$ and at 10 steps
+for $\theta_h=0.8$, and further at 2 steps and at 10 steps for $\theta_h=0.5$. Its error bars are
+$1.5$--$5$ times larger. At $\theta_h>0$, no mitigated estimate on either device lies within twice its
+error bar beyond one step (99 CZs). Even exponential ZNE at $\theta_h=0$ fails this test beyond
+four steps on Kingston and at all depths on Fez.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\linewidth]{fig_mechanism.png}
+\caption{(a) $\theta_h=0$: raw and twirled bias, with the twirled slope predicted from the chain's
+calibrated CZ errors (offset anchored at one step). (b) Effective versus nominal noise factor,
+from exact values, median over depths 2--10. (c) Residual bias of exponential ZNE on hardware
+(Kingston, gate folding) and in an exact 10-qubit Pauli-noise simulation with ideal amplification.}
+\label{fig:mech}
+\end{figure}
+
+\subsection{Why twirling increases the bias}
+At $\theta_h=0$ every qubit stays in $|0\rangle$ in the raw circuit. The raw bias grows by only
+$-0.57\times10^{-3}$ (Kingston) and $-1.16\times10^{-3}$ (Fez) per step, against roughly 0.4\%
+of combined CZ error per qubit per step: whatever the CZ error is physically, it barely affects
+qubits in $|0\rangle$. Twirling inserts random Paulis around each layer, so the qubits spend
+half their time in $|1\rangle$ and the noise becomes a Pauli channel. If every CZ with reported
+average infidelity $r$ acts as a two-qubit depolarizing channel, each of its qubits is flipped
+with probability $2r/3$, and $\langle Z_i\rangle$ decays by $(1-4r/3)$ per CZ. With the per-coupler
+calibration of each chain, and no free parameter, this predicts slopes of $-5.6\times10^{-3}$ and
+$-8.4\times10^{-3}$ per step, against measured $-5.9\times10^{-3}$ and $-10.1\times10^{-3}$
+(Fig.~\ref{fig:mech}a). Twirling thus does what it is designed to do: it turns state-dependent
+noise into the Pauli noise that the calibration describes and that ZNE and PEA assume. But on
+these circuits, it is also the step that makes the error visible.
+
+\subsection{Why ZNE leaves a residual}
+A spreading observable is a sum of Pauli strings that decay at different rates, so its decay in
+the noise factor is not a single exponential. To test whether this explains the residual, we
+simulate a 10-qubit chain exactly (density matrices) with depolarizing noise at Kingston's median
+CZ error on every CZ and $2.5\times10^{-4}$ on every $\sqrt{X}$. We scale every rate by exactly
+$\lambda\in\{1,3,5\}$ and extrapolate as Runtime does. The residual stays below $10^{-4}$ up to 4
+steps and reaches $3.6\times10^{-3}$ at 10 steps, more than ten times smaller than on hardware
+(Fig.~\ref{fig:mech}c). Curvature alone does not explain the hardware residual.
+
+The exact references allow a direct test of the amplification itself. If
+$\langle Z\rangle_\lambda = \langle Z\rangle_{\rm ideal}\,e^{-k\lambda}$, the effective noise
+factor of an amplified run is
+$\lambda_{\rm eff} = \ln(\langle Z\rangle_{\rm ideal}/\langle Z\rangle_\lambda)/
+\ln(\langle Z\rangle_{\rm ideal}/\langle Z\rangle_1)$, which should equal the nominal $\lambda$.
+Over bulk sites and depths 2--10 (Fig.~\ref{fig:mech}b), gate folding gives $\lambda_{\rm eff}=2.6$
+and $4.2$ at $\theta_h=0$ for nominal 3 and 5 on Kingston ($2.5$, $3.9$ on Fez). At
+$\theta_h>0$ it gives only $1.9$--$2.0$ and $2.6$--$3.0$ (Fez: $1.9$, $2.7$--$2.8$). PEA gives
+$1.6$ and $2.75$ for nominal 1.5 and 3 at $\theta_h=0$, but $1.3$ and $1.8$--$2.1$ at $\theta_h>0$.
+Writing the noise as an amplified part $a$ plus an unamplified part $u$, so that
+$\lambda_{\rm eff}=(\lambda a+u)/(a+u)$, gives an unamplified fraction of $0.19$--$0.27$ at
+$\theta_h=0$ (gate folding, both devices) and $0.49$--$0.61$ at $\theta_h>0$; for PEA,
+$0.33$--$0.58$ at $\theta_h>0$. Because the
+extrapolation assumes the full noise scales with $\lambda$, it underestimates the slope and stops
+short of the ideal value, consistent with the negative residuals in Fig.~\ref{fig:ladder}.
+
+At $\theta_h=0$ the unamplified part is plausibly the readout and state-preparation residual that
+neither method amplifies. The larger unamplified part at $\theta_h>0$ coincides with a second
+observation: at $\theta_h=0$ the Pauli model of the twirled decay matches the hardware, but at
+$\theta_h>0$ the twirled hardware bias at 10 steps is $1.6$--$2.1$ times that of the simulated model
+(approximate, since the simulated chain has 10 sites). Noise that only acts once the
+state leaves the $Z$ basis, such as dephasing during idle periods, coherent $ZZ$ crosstalk or
+errors of the single-qubit layers, would explain both. Gate folding and the learned two-qubit
+layer models need not scale it. We have not isolated which of these it is.
+
+\begin{table}[!htb]
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+Rung & QPU seconds (Kingston) & QPU seconds (Fez)\\
+\midrule
+L0 raw & 25 & 25\\
+L1 + twirling + TREX & 27 & --\\
+L2 + DD & 27 & 27\\
+L3 + ZNE, gate folding & 76 & 75\\
+L4 + ZNE, PEA (4 of 7 depths) & 44 + 64 learning & --\\
+\midrule
+Total & 263 & 127\\
+\bottomrule
+\end{tabular}
+\caption{QPU time per job: 21 circuits (12 for L4) of 100 qubits, 4096 shots each. Twirling
+costs almost nothing extra. ZNE triples the cost, and PEA adds the noise learning.}
+\label{tab:cost}
+\end{table}
+
+\section{Discussion and limitations}
+For a user of the default tools, the practical conclusions are as follows. Raw results that look
+accurate are not evidence of accuracy, because they can hide cancelling errors. Twirling is
+necessary for a well-defined noise model, but on its own it increases the bias. Exponential
+extrapolation is preferable to linear. The reported error bars of a mitigated estimate measure
+precision, not accuracy: with exact references available, the bias exceeds them from about 200
+CZs onward in non-trivial dynamics. Because the effective amplification can be measured
+whenever exact values exist, circuits with exact light-cone references, like those here, could
+serve as calibration runs for the amplification itself. This idea is related to Clifford data
+regression~\cite{czarnik2021}, but such calibration circuits need not be Clifford.
+
+The study has clear limits. It covers one circuit family, one observable type and two devices of
+the same generation, on a single day. The exact references restrict it to depths of at most 10.
+The PEA learning used reduced settings to fit our QPU budget, and PEA ran on four of the seven
+depths and on one device only. Run-to-run spread comes from two or three repeats. The
+light-cone shortcut depends on $\theta_J=-\pi/2$, so other couplings would need different
+references. Finally, the mechanism in the previous section is a measured effect with a candidate
+explanation, not an isolated cause.
+
+\section{Reproducibility}
+Code, raw hardware results (with job IDs), calibration data of the chains and analysis scripts are
+at \url{https://github.com/Kavya-Jain-coder/trusted-mitigation}. A rehearsal script verifies the
+circuits, the observable mapping and the options without QPU time. Twenty-one automated tests
+cover the references, circuits, ladder options and analysis.
+
+\begin{thebibliography}{99}\raggedright
+\bibitem{temme2017} K.~Temme, S.~Bravyi and J.~M.~Gambetta, Error mitigation for short-depth quantum circuits, Phys.\ Rev.\ Lett.\ \textbf{119}, 180509 (2017).
+\bibitem{li2017} Y.~Li and S.~C.~Benjamin, Efficient variational quantum simulator incorporating active error minimization, Phys.\ Rev.\ X \textbf{7}, 021050 (2017).
+\bibitem{kim2023} Y.~Kim \emph{et al.}, Evidence for the utility of quantum computing before fault tolerance, Nature \textbf{618}, 500 (2023).
+\bibitem{tindall2024} J.~Tindall, M.~Fishman, E.~M.~Stoudenmire and D.~Sels, Efficient tensor network simulation of IBM's Eagle kicked Ising experiment, PRX Quantum \textbf{5}, 010308 (2024).
+\bibitem{begusic2024} T.~Begušić, J.~Gray and G.~K.-L.~Chan, Fast and converged classical simulations of evidence for the utility of quantum computing before fault tolerance, Sci.\ Adv.\ \textbf{10}, eadk4321 (2024).
+\bibitem{qesem2025} D.~Aharonov \emph{et al.}, Reliable high-accuracy error mitigation for utility-scale quantum circuits, arXiv:2508.10997 (2025).
+\bibitem{guess2026} Oliva del Moral \emph{et al.}, arXiv:2603.13060 (2026).
+\bibitem{vandenberg2022trex} E.~van den Berg, Z.~K.~Minev and K.~Temme, Model-free readout-error mitigation for quantum expectation values, Phys.\ Rev.\ A \textbf{105}, 032620 (2022).
+\bibitem{wallman2016} J.~J.~Wallman and J.~Emerson, Noise tailoring for scalable quantum computation via randomized compiling, Phys.\ Rev.\ A \textbf{94}, 052325 (2016).
+\bibitem{viola1998} L.~Viola and S.~Lloyd, Dynamical suppression of decoherence in two-state quantum systems, Phys.\ Rev.\ A \textbf{58}, 2733 (1998).
+\bibitem{giurgica2020} T.~Giurgica-Tiron \emph{et al.}, Digital zero noise extrapolation for quantum error mitigation, IEEE QCE (2020), arXiv:2005.10921.
+\bibitem{vandenberg2023} E.~van den Berg, Z.~K.~Minev, A.~Kandala and K.~Temme, Probabilistic error cancellation with sparse Pauli--Lindblad models on noisy quantum processors, Nat.\ Phys.\ \textbf{19}, 1116 (2023).
+\bibitem{czarnik2021} P.~Czarnik, A.~Arrasmith, P.~J.~Coles and L.~Cincio, Error mitigation with Clifford quantum-circuit data, Quantum \textbf{5}, 592 (2021).
+\end{thebibliography}
+\end{document}
